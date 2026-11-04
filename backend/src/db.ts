@@ -83,12 +83,18 @@ export function getReminder(id: number): ReminderRecord | null {
   return row ? rowToReminder(row) : null;
 }
 
+// Saving a reminder rewrites all its alerts. An alert whose time has already
+// passed is stored as sent: editing a reminder (or restoring a deleted one)
+// must never fire an alert that went out before, or one set in the past.
 function insertAlerts(reminderId: number, alerts: AlertInput[]): void {
   const stmt = db.prepare(
-    "INSERT INTO alerts (reminder_id, label, fire_at, sent, sent_at) VALUES (?, ?, ?, 0, NULL)"
+    "INSERT INTO alerts (reminder_id, label, fire_at, sent, sent_at) VALUES (?, ?, ?, ?, ?)"
   );
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
   for (const alert of alerts) {
-    stmt.run(reminderId, alert.label, alert.fireAt);
+    const past = new Date(alert.fireAt).getTime() <= now;
+    stmt.run(reminderId, alert.label, alert.fireAt, past ? 1 : 0, past ? nowIso : null);
   }
 }
 

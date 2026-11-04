@@ -60,15 +60,15 @@
   </header>
   <div class="cal-header">
     <button id="cal-prev" class="btn-icon" aria-label="Mes anterior">←</button>
-    <button id="cal-month-label" class="cal-month-label">—</button>
+    <button id="cal-month-label" class="cal-month-label" aria-label="Elegir mes">—</button>
     <button id="cal-next" class="btn-icon" aria-label="Mes siguiente">→</button>
   </div>
   <button id="cal-today-btn" class="cal-today-btn hidden">HOY</button>
-  <div class="cal-weekdays">
+  <div class="cal-weekdays" aria-hidden="true">
     <span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span>
   </div>
   <div id="cal-grid" class="cal-grid"></div>
-  <div id="cal-month-list" class="cal-month-list"></div>
+  <section id="cal-day" class="cal-day" aria-live="polite"></section>
 </main>
 
 <main id="view-list" class="view hidden">
@@ -85,14 +85,23 @@
   <section id="list-content" class="list-content"></section>
 </main>
 
-<main id="view-form" class="view hidden">
-  <header class="bar">
-    <button id="btn-back" class="btn-icon" aria-label="Volver">←</button>
-    <h1 id="form-title">NUEVO</h1>
-  </header>
+
+
+<nav id="bottom-nav" class="bottom-nav">
+  <button id="tab-calendar" class="tab-btn active">CALENDARIO</button>
+  <button id="btn-new" class="fab-center" type="button" aria-label="Nuevo recordatorio">+</button>
+  <button id="tab-list" class="tab-btn">RECORDATORIOS</button>
+</nav>
+
+<div id="form-backdrop" class="sheet-backdrop hidden"></div>
+<div id="form-sheet" class="form-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="form-title">
+  <div class="day-sheet-header">
+    <div id="form-title" class="day-sheet-title">NUEVO RECORDATORIO</div>
+    <button id="btn-back" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+  </div>
   <section class="form-content">
     <label class="field-label" for="input-title">TÍTULO</label>
-    <input id="input-title" class="field-input" type="text" placeholder="Peluquería">
+    <input id="input-title" class="field-input" type="text" placeholder="Peluquería" autocomplete="off">
 
     <div class="row2">
       <div class="col">
@@ -105,30 +114,20 @@
       </div>
     </div>
 
-    <label class="field-label">ALERTAS</label>
+    <span class="field-label">ALERTAS</span>
+    <label class="k-check" for="input-defaults">
+      <input type="checkbox" id="input-defaults">
+      <span><b>ALERTAS POR DEFECTO</b><small id="defaults-sub">3 días antes y 1 día antes, a las 09:00</small></span>
+    </label>
     <div id="alerts-list"></div>
-    <button id="btn-add-alert" class="btn-dashed" type="button">+ AÑADIR ALERTA</button>
+    <button id="btn-add-alert" class="btn-dashed" type="button">AÑADIR ALERTA</button>
+    <p id="form-error" class="form-error" role="alert"></p>
   </section>
   <footer class="form-footer">
     <button id="btn-save" class="btn-primary" type="button">GUARDAR</button>
-    <button id="btn-complete" class="btn-complete hidden" type="button">✓ MARCAR COMO HECHO</button>
+    <button id="btn-complete" class="btn-complete hidden" type="button">MARCAR COMO HECHO</button>
     <button id="btn-delete" class="btn-danger hidden" type="button">ELIMINAR RECORDATORIO</button>
   </footer>
-</main>
-
-<nav id="bottom-nav" class="bottom-nav">
-  <button id="tab-calendar" class="tab-btn active">CALENDARIO</button>
-  <button id="btn-new" class="fab-center" aria-label="Nuevo recordatorio">+</button>
-  <button id="tab-list" class="tab-btn">RECORDATORIOS</button>
-</nav>
-
-<div id="day-sheet-backdrop" class="sheet-backdrop hidden"></div>
-<div id="day-sheet" class="day-sheet hidden">
-  <div class="day-sheet-header">
-    <div id="day-sheet-title" class="day-sheet-title">—</div>
-    <button id="day-sheet-close" class="btn-icon" aria-label="Cerrar">✕</button>
-  </div>
-  <div id="day-sheet-list" class="day-sheet-list"></div>
 </div>
 
 <div id="month-sheet-backdrop" class="sheet-backdrop hidden"></div>
@@ -159,14 +158,14 @@
   </div>
 </div>
 
-<div id="toast" class="toast hidden"></div>
+<div id="toast" class="toast hidden" role="status"><span id="toast-text"></span><button id="toast-undo" class="toast-undo hidden" type="button">DESHACER</button></div>
 
 <template id="alert-row-template">
   <div class="alert-row">
     <div class="alert-auto-label">—</div>
-    <input class="alert-date" type="date">
-    <input class="alert-time" type="time">
-    <button class="alert-remove" type="button" aria-label="Quitar alerta">✕</button>
+    <input class="alert-date" type="date" aria-label="Fecha de la alerta">
+    <input class="alert-time" type="time" aria-label="Hora de la alerta">
+    <button class="alert-remove" type="button" aria-label="Quitar esta alerta">✕</button>
   </div>
 </template>
 

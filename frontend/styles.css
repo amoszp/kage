@@ -81,25 +81,44 @@ body{
 
 .toast{
   position:fixed;
-  left:50%;
-  bottom:110px;
-  transform:translateX(-50%);
+  left:12px;right:12px;
+  bottom:96px;
+  max-width:520px;
+  margin:0 auto;
+  display:flex;
+  align-items:center;
+  gap:8px;
   background:var(--ink);
   color:#fff;
-  border:3px solid var(--ink);
   box-shadow:4px 4px 0 var(--accent);
-  padding:12px 18px;
-  font-size:12px;
+  padding:8px 8px 8px 14px;
+  min-height:56px;
+  font-family:inherit;
+  font-size:13px;
   font-weight:900;
-  letter-spacing:0.04em;
+  letter-spacing:0.03em;
   text-transform:uppercase;
   z-index:40;
-  white-space:nowrap;
 }
+.toast #toast-text{flex:1;}
+.toast-undo{
+  min-height:40px;
+  border:2px solid #fff;
+  background:var(--accent);
+  color:var(--ink);
+  font-family:inherit;
+  font-size:12px;
+  font-weight:900;
+  letter-spacing:0.03em;
+  padding:0 12px;
+}
+.toast-undo.hidden{display:none;}
 .toast.hidden{display:none;}
 
 .btn-icon{
-  width:40px;height:40px;
+  width:44px;height:44px;
+  color:var(--ink);
+  font-family:inherit;
   border:var(--border) solid var(--ink);
   background:#fff;
   font-size:18px;
@@ -149,48 +168,42 @@ body{
 .day-label:first-child{margin-top:0;}
 
 .reminder-card{
-  display:flex;
-  align-items:stretch;
-  gap:0;
+  display:grid;
+  grid-template-columns:70px 1fr 54px;
   border:var(--border) solid var(--ink);
   background:#fff;
   box-shadow:6px 6px 0 var(--ink);
-  margin-bottom:18px;
-}
-.reminder-card:active{
-  box-shadow:2px 2px 0 var(--ink);
-  transform:translate(4px,4px);
+  min-height:72px;
+  margin-bottom:16px;
 }
 .reminder-card .time{
-  flex:0 0 auto;
-  width:78px;
   background:var(--accent);
   border-right:var(--border) solid var(--ink);
   display:flex;
-  flex-direction:column;
   align-items:center;
   justify-content:center;
   font-size:17px;
   font-weight:900;
-}
-.reminder-card .time .date{
-  font-size:11px;
-  font-weight:900;
-  margin-bottom:2px;
-}
-.reminder-card .time small{
-  font-size:10px;
-  font-weight:900;
+  font-variant-numeric:tabular-nums;
 }
 .reminder-card .body{
-  flex:1;
-  padding:14px 14px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding:12px 14px;
+  background:none;
+  border:0;
+  text-align:left;
+  color:var(--ink);
+  font-family:inherit;
+  min-width:0;
 }
+.reminder-card .body:active{background:#fff8d6;}
 .reminder-card .title{
-  font-size:16px;
+  font-size:15px;
   font-weight:900;
   text-transform:uppercase;
-  margin-bottom:8px;
+  overflow-wrap:anywhere;
 }
 .reminder-card .tags{
   display:flex;
@@ -202,9 +215,45 @@ body{
   font-weight:900;
   text-transform:uppercase;
   border:2px solid var(--ink);
-  padding:3px 7px;
+  padding:2px 6px;
   background:var(--paper);
 }
+/* The tick: drawn, square caps like the header icons. */
+.reminder-card .card-check{
+  border:0;
+  border-left:var(--border) solid var(--ink);
+  background:#fff;
+  padding:0;
+}
+.tick{
+  display:block;
+  width:24px;height:24px;
+  margin:auto;
+  background:var(--ink);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='square'%3E%3Cpath d='M4 12.5l5 5L20 6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='square'%3E%3Cpath d='M4 12.5l5 5L20 6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity:0.3;
+}
+.reminder-card .card-check:active .tick{opacity:0.8;}
+.reminder-card.done{
+  opacity:0.55;
+  box-shadow:3px 3px 0 var(--ink);
+}
+.reminder-card.done .title{text-decoration:line-through;}
+.reminder-card.done .card-check{background:var(--ink);}
+.reminder-card.done .tick{background:#fff;opacity:1;}
+
+.k-empty{
+  border:3px dashed var(--ink);
+  padding:14px;
+  margin:0 0 16px;
+  text-align:center;
+  font-size:14px;
+  font-weight:700;
+  font-family:"Helvetica Neue",Arial,sans-serif;
+}
+.btn-new-day{margin-top:2px;}
+.btn-new-day.hidden{display:none;}
 
 .empty-state{
   margin-top:40px;
@@ -269,35 +318,43 @@ body{
 }
 .cal-cell{
   aspect-ratio:1;
+  min-height:40px;
   border:2px solid transparent;
+  background:none;
+  color:var(--ink);
+  font-family:inherit;
   display:flex;
   align-items:center;
   justify-content:center;
-  font-size:13px;
+  font-size:15px;
   font-weight:700;
   position:relative;
+  padding:0;
 }
 .cal-cell .count-badge{
   position:absolute;
   top:-6px;
   right:-6px;
-  min-width:16px;
-  height:16px;
-  padding:0 3px;
-  border:2px solid var(--ink);
+  min-width:19px;
+  height:19px;
+  padding:0 4px;
   background:var(--ink);
   color:#fff;
-  font-size:9px;
+  font-size:11px;
   font-weight:900;
   display:flex;
   align-items:center;
   justify-content:center;
+  font-variant-numeric:tabular-nums;
 }
+.cal-cell .count-badge.all-done{
+  background:#fff;
+  color:#6b6b6b;
+  border:2px solid #6b6b6b;
+}
+.cal-cell.past{opacity:0.4;}
+.cal-cell.selected{outline:3px solid var(--ink);outline-offset:3px;}
 .cal-cell.empty{visibility:hidden;}
-.cal-cell.today{
-  border:2px solid var(--ink);
-  font-weight:900;
-}
 .cal-cell.has-items{
   background:var(--accent);
   border:2px solid var(--ink);
@@ -315,28 +372,22 @@ body{
   border-color:#6b6b6b;
   box-shadow:3px 3px 0 #6b6b6b;
 }
+/* Today: black with a white number, with or without reminders. */
+.cal-cell.today,
 .cal-cell.has-items.today{
   background:var(--ink);
   color:#fff;
-}
-
-.cal-month-list{
-  padding:22px 18px 100px;
-}
-.cal-month-list .section-label{
-  font-size:12px;
+  border-color:var(--ink);
   font-weight:900;
-  letter-spacing:0.08em;
-  text-transform:uppercase;
-  margin:0 2px 10px;
-  opacity:0.55;
+  opacity:1;
 }
-.cal-month-list .reminder-card.dimmed{
-  opacity:0.45;
+.cal-cell.today .count-badge{background:var(--accent);color:var(--ink);}
+
+/* The selected day's reminders, under the grid. */
+.cal-day{
+  padding:22px 18px 110px;
 }
-.cal-month-list .empty-state{
-  margin-top:6px;
-}
+.cal-day .day-label{margin-top:0;}
 
 /* ---- month/year picker sheet ---- */
 .year-nav{
@@ -351,6 +402,8 @@ body{
   padding:16px 18px 30px;
 }
 .msheet-cell{
+  font-family:inherit;
+  color:var(--ink);
   border:2px solid var(--ink);
   background:#fff;
   padding:16px 0;
@@ -448,38 +501,6 @@ body{
   padding:14px 18px 28px;
   overflow-y:auto;
 }
-.day-sheet-item{
-  display:flex;
-  align-items:center;
-  gap:12px;
-  border:3px solid var(--ink);
-  background:#fff;
-  box-shadow:4px 4px 0 var(--ink);
-  padding:12px 14px;
-  margin-bottom:12px;
-}
-.day-sheet-item .when{
-  flex:0 0 auto;
-  font-size:13px;
-  font-weight:900;
-  background:var(--accent);
-  border:2px solid var(--ink);
-  padding:4px 7px;
-}
-.day-sheet-item .title{
-  flex:1;
-  font-size:14px;
-  font-weight:900;
-  text-transform:uppercase;
-}
-.day-sheet-item .edit-icon{
-  flex:0 0 auto;
-  width:30px;height:30px;
-  border:2px solid var(--ink);
-  background:#fff;
-  font-size:13px;
-}
-
 .form-content{
   flex:1;
   padding:20px 18px;
@@ -744,3 +765,76 @@ input.field-input[type="time"],
   display:flex;
   gap:10px;
 }
+
+/* ---- the reminder sheet (new / edit) ---- */
+.form-sheet{
+  position:fixed;
+  left:0;right:0;bottom:0;
+  max-height:92vh;
+  max-height:92dvh;
+  background:var(--paper);
+  border-top:var(--border) solid var(--ink);
+  z-index:31;
+  display:flex;
+  flex-direction:column;
+}
+.form-sheet.hidden{display:none;}
+.form-sheet .form-content{padding:18px;}
+.form-sheet .form-footer{padding:12px 18px calc(18px + env(safe-area-inset-bottom,0px));}
+.form-sheet .btn-danger,
+.form-sheet .btn-complete{margin-top:10px;}
+
+.k-check{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  border:3px solid var(--ink);
+  background:#fff;
+  padding:12px;
+  margin-bottom:10px;
+}
+.k-check input{
+  appearance:none;
+  -webkit-appearance:none;
+  width:28px;height:28px;
+  flex:none;
+  margin:0;
+  border:3px solid var(--ink);
+  background:#fff;
+}
+.k-check input:checked{
+  background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='square'%3E%3Cpath d='M4 12.5l5 5L20 6.5'/%3E%3C/svg%3E") center / 18px no-repeat;
+}
+.k-check b{display:block;font-size:13px;font-weight:900;}
+.k-check small{display:block;font-family:"Helvetica Neue",Arial,sans-serif;font-size:12.5px;font-weight:600;margin-top:2px;}
+
+.alert-row{
+  grid-template-columns:1fr 1fr 44px;
+  align-items:center;
+}
+.alert-row .alert-auto-label{
+  grid-column:1 / -1;
+  justify-content:flex-start;
+  border:0;
+  background:none;
+  padding:0;
+  font-size:10.5px;
+  letter-spacing:0.04em;
+}
+.alert-row input{height:40px;font-size:14px;}
+.alert-row .alert-remove{width:44px;height:40px;}
+.alert-row.past{opacity:0.5;}
+
+.form-error{
+  margin:12px 0 0;
+  font-family:"Helvetica Neue",Arial,sans-serif;
+  font-size:13px;
+  font-weight:800;
+  color:var(--danger);
+}
+.form-error:empty{display:none;}
+
+.day-label{margin:22px 2px 12px;}
+
+button:focus-visible,
+input:focus-visible{outline:3px solid #2563eb;outline-offset:2px;}
