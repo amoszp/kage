@@ -12,16 +12,18 @@ import {
   setSessionCookie,
   signup,
   type User,
-  verify,
 } from "./auth";
 import {
   claimUnownedReminders,
   createReminder,
   deleteReminder,
+  enableVoice,
   getReminder,
   listReminders,
+  rotateVoice,
   setReminderCompleted,
   updateReminder,
+  userIdForVoiceToken,
 } from "./db";
 import * as siri from "./siri";
 import * as voice from "./voice";
@@ -134,36 +136,46 @@ router.post(
 );
 
 // ---------- voice (minimal iPhone Shortcut: plain text in, plain text out) ----------
-// GET so the shortcut needs nothing but a web address; the API key comes as
-// ?key= and every answer is a sentence for Siri to read, errors included.
+// GET so the shortcut needs nothing but a web address. The shortcut's ?token=
+// is a dedicated, revocable voice token (see /siri/token below) — never the
+// account's real API key, so a leaked Shortcut URL can't be used for anything else.
 
-function voiceRoute(handle: (user: User, text: string) => string) {
-  return wrap(async (req, res) => {
+function voiceRoute(handle: (userId: number, text: string) => string) {
+  return (req: Request, res: Response) => {
     res.set("Cache-Control", "no-store").type("text/plain; charset=utf-8");
-    const key = typeof req.query.key === "string" ? req.query.key.trim() : "";
-    let user: User | null = null;
-    try {
-      user = key ? await verify(key) : null;
-    } catch (err) {
-      if (!(err instanceof AccountsUnavailable)) throw err;
-      res.status(503).send("Kage no puede comprobar tu clave ahora mismo. Prueba en un rato.");
+    const token = typeof req.query.token === "string" ? req.query.token.trim() : "";
+    const userId = token ? userIdForVoiceToken(token) : null;
+    if (!userId) {
+      res.status(401).send("No reconozco este atajo. Vuelve a activarlo desde la app.");
       return;
     }
-    if (!user) {
-      res.status(401).send("No reconozco la clave de este atajo.");
-      return;
-    }
-    res.send(handle(user, voice.queryText(req.query.text)));
-  });
+    res.send(handle(userId, voice.queryText(req.query.text)));
+  };
 }
 
-router.get("/siri/say", voiceRoute((user, text) => voice.say(user.id, text)));
+router.get("/siri/say", voiceRoute((userId, text) => voice.say(userId, text)));
 router.get(
   "/siri/answer",
-  voiceRoute((user, text) => voice.answer(user.id, text, (input) => createReminder(input, user.id)))
+  voiceRoute((userId, text) => voice.answer(userId, text, (input) => createReminder(input, userId)))
 );
 
 router.use(requireUser(claimLegacy));
+
+// Issues (or returns) this account's voice token, so the app can build the
+// Shortcut's web address without ever showing the real account key.
+router.get(
+  "/siri/token",
+  wrap(async (req, res) => {
+    res.json({ token: enableVoice(req.user!.id) });
+  })
+);
+
+router.post(
+  "/siri/token/rotate",
+  wrap(async (req, res) => {
+    res.json({ token: rotateVoice(req.user!.id) });
+  })
+);
 
 router.get(
   "/auth/me",

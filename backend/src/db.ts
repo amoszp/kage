@@ -1,7 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { randomBytes } from "node:crypto";
 import type { AlertInput, AlertRecord, ReminderInput, ReminderRecord } from "./types";
+
+const VOICE_TOKEN_RE = /^[a-f0-9]{48}$/;
 
 const DB_PATH = process.env.DB_PATH ?? "./data/kage.db";
 mkdirSync(dirname(DB_PATH), { recursive: true });
@@ -36,7 +39,39 @@ db.exec(`
     sent INTEGER NOT NULL DEFAULT 0,
     sent_at TEXT
   );
+  CREATE TABLE IF NOT EXISTS voice_tokens (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+  );
 `);
+
+// ---------- Siri voice token ----------
+// A dedicated, revocable token for the GET /siri/say and /siri/answer shortcuts,
+// separate from the account's real API key so the key itself never has to sit in a URL.
+
+export function voiceToken(userId: number): string | null {
+  return (db.prepare("SELECT token FROM voice_tokens WHERE user_id = ?").get(userId) as { token: string } | undefined)?.token ?? null;
+}
+
+export function enableVoice(userId: number): string {
+  const existing = voiceToken(userId);
+  if (existing) return existing;
+  const token = randomBytes(24).toString("hex");
+  db.prepare("INSERT INTO voice_tokens (token, user_id, created_at) VALUES (?, ?, ?)").run(token, userId, new Date().toISOString());
+  return token;
+}
+
+/** Revokes the old token; the next enableVoice() issues a fresh one. */
+export function rotateVoice(userId: number): string {
+  db.prepare("DELETE FROM voice_tokens WHERE user_id = ?").run(userId);
+  return enableVoice(userId);
+}
+
+export function userIdForVoiceToken(token: string): number | null {
+  if (!VOICE_TOKEN_RE.test(token)) return null;
+  return (db.prepare("SELECT user_id FROM voice_tokens WHERE token = ?").get(token) as { user_id: number } | undefined)?.user_id ?? null;
+}
 
 function rowToAlert(row: any): AlertRecord {
   return {
