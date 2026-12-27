@@ -190,13 +190,13 @@ function alertLabel(eventDate, eventTime, fire) {
 
 let toastTimer = null;
 let toastUndoFn = null;
-function showToast(text, undo) {
+function showToast(text, undo, ms = undo ? 5000 : 2200) {
   toastText.textContent = text;
   toastUndoFn = undo || null;
   toastUndo.classList.toggle("hidden", !undo);
   toastEl.classList.remove("hidden");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, undo ? 5000 : 2200);
+  toastTimer = setTimeout(hideToast, ms);
 }
 function hideToast() {
   toastEl.classList.add("hidden");
@@ -306,7 +306,7 @@ function renderList() {
   listContent.innerHTML = "";
 
   if (items.length === 0) {
-    const msg = listSubTab === "past" ? "No hay recordatorios pasados." : "No tienes recordatorios próximos.";
+    const msg = loadProblem || (listSubTab === "past" ? "No hay recordatorios pasados." : "No tienes recordatorios próximos.");
     listContent.innerHTML = `<p class="k-empty">${msg}</p>`;
   }
 
@@ -435,7 +435,7 @@ function renderSelectedDay(dayReminders) {
   if (sorted.length === 0) {
     const empty = document.createElement("p");
     empty.className = "k-empty";
-    empty.textContent = "No hay recordatorios este día.";
+    empty.textContent = loadProblem || "No hay recordatorios este día.";
     calDay.appendChild(empty);
   }
   for (const reminder of sorted) calDay.appendChild(buildCard(reminder));
@@ -689,14 +689,14 @@ async function saveReminder() {
 
   const wasEditing = Boolean(editingId);
   const url = editingId ? `${API}/${editingId}` : API;
-  const res = await apiFetch(url, {
+  const { ok, why } = await tryFetch(url, {
     method: editingId ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title, date, time, alerts: collectAlerts() }),
   });
 
-  if (!res.ok) {
-    formError.textContent = "No se pudo guardar. Inténtalo de nuevo.";
+  if (!ok) {
+    formError.textContent = `No se ha guardado porque ${why}. Lo que has escrito sigue aquí: pulsa Guardar otra vez.`;
     return;
   }
 
@@ -710,24 +710,21 @@ async function saveReminder() {
 }
 
 async function setCompleted(id, completed) {
-  const res = await apiFetch(`${API}/${id}/${completed ? "complete" : "reopen"}`, { method: "POST" });
-  return res.ok;
+  return tryFetch(`${API}/${id}/${completed ? "complete" : "reopen"}`, { method: "POST" });
 }
 
 /** Tick on a card or the sheet's button: done ↔ pending, with Deshacer. */
 async function toggleDone(reminder) {
   const toDone = !isDone(reminder);
-  if (!(await setCompleted(reminder.id, toDone))) {
-    showToast("No se pudo actualizar el recordatorio.");
-    return;
-  }
+  const { ok, why } = await setCompleted(reminder.id, toDone);
+  if (!ok) return showProblem("No se ha cambiado", why);
   await loadReminders();
   renderActive();
   showToast(`${toDone ? "Hecho" : "Pendiente otra vez"}: ${reminder.title}`, async () => {
-    if (await setCompleted(reminder.id, !toDone)) {
-      await loadReminders();
-      renderActive();
-    }
+    const undone = await setCompleted(reminder.id, !toDone);
+    if (!undone.ok) return showProblem("No se ha deshecho", undone.why);
+    await loadReminders();
+    renderActive();
   });
 }
 
@@ -742,16 +739,16 @@ async function toggleEditingCompleted() {
 async function deleteReminder() {
   if (!editingReminder) return;
   const reminder = editingReminder;
-  const res = await apiFetch(`${API}/${reminder.id}`, { method: "DELETE" });
-  if (!res.ok && res.status !== 204) {
-    formError.textContent = "No se pudo eliminar. Inténtalo de nuevo.";
+  const { ok, why } = await tryFetch(`${API}/${reminder.id}`, { method: "DELETE" });
+  if (!ok) {
+    formError.textContent = `No se ha eliminado porque ${why}.`;
     return;
   }
   closeFormSheet();
   await loadReminders();
   renderActive();
   showToast(`Eliminado: ${reminder.title}`, async () => {
-    const back = await apiFetch(API, {
+    const back = await tryFetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -761,8 +758,9 @@ async function deleteReminder() {
         alerts: reminder.alerts.map((a) => ({ label: a.label, fireAt: a.fireAt })),
       }),
     });
-    if (back.ok && isDone(reminder)) {
-      const created = await back.json();
+    if (!back.ok) return showProblem("No se ha recuperado", back.why);
+    if (isDone(reminder)) {
+      const created = await back.res.json();
       await setCompleted(created.id, true);
     }
     await loadReminders();
@@ -785,6 +783,30 @@ async function apiFetch(url, options = {}) {
   return res;
 }
 
+/** Why a request failed, to finish a sentence: "No se ha guardado porque…". Status 0 = no answer. */
+function whyFailed(status) {
+  if (status === 0) return navigator.onLine ? "el servidor no responde" : "no hay conexión a internet";
+  if (status === 502 || status === 503 || status === 504) return "el servidor no responde";
+  if (status === 404) return "ese recordatorio ya no existe";
+  if (status === 400) return "el servidor no acepta esos datos";
+  return `el servidor ha fallado (error ${status})`;
+}
+
+/** apiFetch for actions: never throws on a lost connection, and says why it failed. */
+async function tryFetch(url, options) {
+  try {
+    const res = await apiFetch(url, options);
+    return { ok: res.ok, res, why: res.ok ? "" : whyFailed(res.status) };
+  } catch (err) {
+    if (err instanceof LoginRequired) throw err;
+    return { ok: false, res: null, why: whyFailed(0) };
+  }
+}
+
+function showProblem(what, why) {
+  showToast(`${what} porque ${why}.`, null, 5000);
+}
+
 function showLogin() {
   hideAllViews();
   closeDaySheet();
@@ -799,7 +821,7 @@ function showLogin() {
 
 async function loadSession() {
   const res = await apiFetch(`${AUTH_API}/me`);
-  if (!res.ok) throw new Error(`session check failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(`session check failed (${res.status})`), { status: res.status });
   const data = await res.json();
   currentUser = data.user;
 }
@@ -818,7 +840,7 @@ async function handleLogin(event) {
       loginError.textContent =
         res.status === 429 ? "DEMASIADOS INTENTOS. PRUEBA EN UNOS MINUTOS."
         : res.status === 401 ? "USUARIO O CONTRASEÑA INCORRECTOS."
-        : "NO SE PUDO ENTRAR. INTÉNTALO DE NUEVO.";
+        : `NO SE PUDO ENTRAR PORQUE ${whyFailed(res.status)}.`.toUpperCase();
       loginError.classList.remove("hidden");
       return;
     }
@@ -828,7 +850,7 @@ async function handleLogin(event) {
     showCalendar();
   } catch (err) {
     if (!(err instanceof LoginRequired)) {
-      loginError.textContent = "SIN CONEXIÓN CON EL SERVIDOR.";
+      loginError.textContent = `NO SE PUDO ENTRAR PORQUE ${whyFailed(err.status ?? 0)}.`.toUpperCase();
       loginError.classList.remove("hidden");
     }
   } finally {
@@ -876,10 +898,11 @@ async function handleSignup(event) {
     showSignupError(
       res.status === 409 ? "ESE USUARIO YA EXISTE. ELIGE OTRO."
       : res.status === 429 ? "DEMASIADAS CUENTAS CREADAS. PRUEBA MÁS TARDE."
-      : "NO SE PUDO CREAR. REVISA LOS DATOS."
+      : res.status === 400 ? "NO SE PUDO CREAR. REVISA LOS DATOS."
+      : `NO SE PUDO CREAR PORQUE ${whyFailed(res.status)}.`.toUpperCase()
     );
   } catch (err) {
-    if (!(err instanceof LoginRequired)) showSignupError("SIN CONEXIÓN CON EL SERVIDOR.");
+    if (!(err instanceof LoginRequired)) showSignupError(`NO SE PUDO CREAR PORQUE ${whyFailed(err.status ?? 0)}.`.toUpperCase());
   } finally {
     btnSignup.disabled = false;
   }
@@ -910,7 +933,7 @@ async function pushCall(action, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`push ${action} failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(`push ${action} failed (${res.status})`), { status: res.status });
   return res.status === 204 ? null : res.json();
 }
 
@@ -965,7 +988,9 @@ async function togglePush() {
     showPush(await pushCall("on", { sub: sub.toJSON() }));
   } catch (err) {
     if (err instanceof LoginRequired) throw err;
-    showToast("No se pudieron cambiar los avisos");
+    // No status and not a lost connection: iOS itself refused.
+    const lost = err.status !== undefined || err instanceof TypeError;
+    showProblem("No se han cambiado los avisos", lost ? whyFailed(err.status ?? 0) : "el iPhone no los ha activado");
     await refreshPush();
   }
 }
@@ -1010,14 +1035,13 @@ function closeAccountSheet() {
 
 // ---------- data ----------
 
+// Set when the last load failed, so an empty list says why instead of "no hay".
+let loadProblem = "";
+
 async function loadReminders() {
-  try {
-    const res = await apiFetch(API);
-    allReminders = res.ok ? await res.json() : [];
-  } catch (err) {
-    if (err instanceof LoginRequired) throw err;
-    allReminders = [];
-  }
+  const { ok, res, why } = await tryFetch(API);
+  if (ok) allReminders = await res.json();
+  loadProblem = ok ? "" : `No se pueden ver tus recordatorios porque ${why}. Siguen guardados: vuelve a abrir la app en un momento.`;
 }
 
 // ---------- wiring ----------
@@ -1109,6 +1133,8 @@ document.addEventListener("keydown", (event) => {
     if (!(err instanceof LoginRequired)) {
       console.error(err);
       showLogin();
+      loginError.textContent = `NO SE PUEDE ENTRAR PORQUE ${whyFailed(err.status ?? 0)}.`.toUpperCase();
+      loginError.classList.remove("hidden");
     }
   }
 })();
