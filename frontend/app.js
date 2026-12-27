@@ -18,7 +18,6 @@ const loginUsername = document.getElementById("login-username");
 const loginPassword = document.getElementById("login-password");
 const loginError = document.getElementById("login-error");
 const btnLogin = document.getElementById("btn-login");
-const viewingBanner = document.getElementById("viewing-banner");
 const viewSignup = document.getElementById("view-signup");
 const signupForm = document.getElementById("signup-form");
 const signupName = document.getElementById("signup-name");
@@ -34,8 +33,6 @@ const accountSheetBackdrop = document.getElementById("account-sheet-backdrop");
 const accountSheet = document.getElementById("account-sheet");
 const accountSheetTitle = document.getElementById("account-sheet-title");
 const accountSheetClose = document.getElementById("account-sheet-close");
-const accountUsers = document.getElementById("account-users");
-const accountUsersList = document.getElementById("account-users-list");
 const btnLogout = document.getElementById("btn-logout");
 const listContent = document.getElementById("list-content");
 
@@ -97,8 +94,6 @@ let allReminders = [];
 let previousMainDateTime = null;
 let editingCompleted = false;
 let currentUser = null;
-let allUsers = []; // only filled for admins
-let viewingUserId = null; // admin browsing another user's reminders; null = own
 
 // Calendar: show reminders marked as done (washed yellow) or hide them.
 // Remembered per device; storage can be unavailable (private mode).
@@ -289,7 +284,6 @@ function newReminderButton(dateStr) {
   btn.className = "btn-primary btn-new-day";
   btn.textContent = "NUEVO RECORDATORIO";
   btn.addEventListener("click", () => openForm(null, dateStr));
-  btn.classList.toggle("hidden", Boolean(viewingUserId));
   return btn;
 }
 
@@ -756,8 +750,7 @@ async function deleteReminder() {
   closeFormSheet();
   await loadReminders();
   renderActive();
-  // Re-creating goes to your own account, so no Deshacer while viewing someone else's.
-  showToast(`Eliminado: ${reminder.title}`, viewingUserId ? null : async () => {
+  showToast(`Eliminado: ${reminder.title}`, async () => {
     const back = await apiFetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -797,10 +790,7 @@ function showLogin() {
   closeDaySheet();
   closeAccountSheet();
   currentUser = null;
-  allUsers = [];
-  viewingUserId = null;
   allReminders = [];
-  updateViewingBanner();
   bottomNav.classList.add("hidden");
   viewLogin.classList.remove("hidden");
   loginPassword.value = "";
@@ -812,7 +802,6 @@ async function loadSession() {
   if (!res.ok) throw new Error(`session check failed (${res.status})`);
   const data = await res.json();
   currentUser = data.user;
-  allUsers = data.users;
 }
 
 async function handleLogin(event) {
@@ -898,31 +887,105 @@ async function handleSignup(event) {
 
 async function handleLogout() {
   try {
+    const endpoint = (await currentSubscription().catch(() => null))?.endpoint;
+    if (endpoint) await pushCall("forget", { endpoint }).catch(() => {}); // no more of this account's alerts here
     await fetch(`${AUTH_API}/logout`, { method: "POST" });
   } finally {
     showLogin();
   }
 }
 
-// ---------- account sheet (logout, admin user switch) ----------
+// ---------- iPhone notifications ----------
+// The switch says where alerts go: this iPhone, or Telegram. /iphone and
+// /telegram in the bot do the same.
+
+const pushSwitch = document.getElementById("push-switch");
+const pushSub = document.getElementById("push-sub");
+const PUSH_ABLE = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+let pushKey = null;
+
+async function pushCall(action, body) {
+  const res = await apiFetch(`/api/push/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`push ${action} failed (${res.status})`);
+  return res.status === 204 ? null : res.json();
+}
+
+async function currentSubscription() {
+  if (!PUSH_ABLE) return null;
+  return (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() ?? null;
+}
+
+function showPush(state) {
+  const blocked = PUSH_ABLE && Notification.permission === "denied";
+  pushKey = state?.key ?? pushKey;
+  const on = Boolean(state?.on) && !blocked;
+  pushSwitch.setAttribute("aria-checked", String(on));
+  pushSwitch.disabled = !PUSH_ABLE || blocked || !pushKey;
+  pushSub.textContent = !PUSH_ABLE
+    ? "Abre la app desde su icono en la pantalla de inicio"
+    : blocked
+      ? "Bloqueados en los ajustes del iPhone"
+      : !state
+        ? "No se pudo comprobar. Cierra y vuelve a abrir"
+        : on
+          ? "Llegan aunque la app esté cerrada"
+          : "Ahora llegan por Telegram";
+}
+
+async function refreshPush() {
+  try {
+    showPush(await pushCall("state", { endpoint: (await currentSubscription())?.endpoint }));
+  } catch (err) {
+    if (err instanceof LoginRequired) throw err;
+    showPush(null);
+  }
+}
+
+function pushKeyBytes() {
+  const text = pushKey.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(text.padEnd(Math.ceil(text.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+}
+
+async function togglePush() {
+  const turnOn = pushSwitch.getAttribute("aria-checked") !== "true";
+  try {
+    // First of all: iOS only asks for permission straight after a tap.
+    if (turnOn && (await Notification.requestPermission()) !== "granted") return showPush({ on: false });
+    pushSwitch.disabled = true;
+    if (!turnOn) {
+      return showPush(await pushCall("off", {}));
+    }
+    const { pushManager } = await navigator.serviceWorker.ready;
+    await (await pushManager.getSubscription())?.unsubscribe(); // a fresh address: an old one may be dead
+    const sub = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes() });
+    showPush(await pushCall("on", { sub: sub.toJSON() }));
+  } catch (err) {
+    if (err instanceof LoginRequired) throw err;
+    showToast("No se pudieron cambiar los avisos");
+    await refreshPush();
+  }
+}
+
+/** Opened from a notification: straight to that reminder. */
+async function openFromAlert(url) {
+  const id = Number(new URL(url, location.origin).searchParams.get("r"));
+  if (!id || !currentUser) return;
+  await loadReminders();
+  const reminder = allReminders.find((r) => r.id === id);
+  if (reminder) openForm(reminder);
+}
+
+// ---------- account sheet (alerts, logout) ----------
 
 function openAccountSheet() {
   accountSheetTitle.textContent = `SESIÓN: ${currentUser.displayName}`.toUpperCase();
-  accountUsersList.innerHTML = "";
-  accountUsers.classList.toggle("hidden", !currentUser.isAdmin || allUsers.length < 2);
-
-  for (const user of allUsers) {
-    const isSelected = (viewingUserId ?? currentUser.id) === user.id;
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = isSelected ? "day-sheet-item account-user selected" : "day-sheet-item account-user";
-    item.innerHTML = `<div class="title">${escapeHtml(user.displayName)}${user.id === currentUser.id ? " (TÚ)" : ""}</div>`;
-    item.addEventListener("click", () => switchViewedUser(user.id === currentUser.id ? null : user.id));
-    accountUsersList.appendChild(item);
-  }
-
   accountSheetBackdrop.classList.remove("hidden");
   accountSheet.classList.remove("hidden");
+  refreshPush();
 }
 
 function closeAccountSheet() {
@@ -930,26 +993,11 @@ function closeAccountSheet() {
   accountSheet.classList.add("hidden");
 }
 
-async function switchViewedUser(userId) {
-  viewingUserId = userId;
-  closeAccountSheet();
-  updateViewingBanner();
-  await refreshEverything();
-}
-
-function updateViewingBanner() {
-  const viewed = viewingUserId && allUsers.find((u) => u.id === viewingUserId);
-  viewingBanner.classList.toggle("hidden", !viewed);
-  // New reminders are always created for yourself, so hide "+" while browsing someone else.
-  btnNew.classList.toggle("hidden", Boolean(viewed));
-  if (viewed) viewingBanner.textContent = `VIENDO: ${viewed.displayName.toUpperCase()} · TOCA PARA VOLVER`;
-}
-
 // ---------- data ----------
 
 async function loadReminders() {
   try {
-    const res = await apiFetch(viewingUserId ? `${API}?userId=${viewingUserId}` : API);
+    const res = await apiFetch(API);
     allReminders = res.ok ? await res.json() : [];
   } catch (err) {
     if (err instanceof LoginRequired) throw err;
@@ -1023,7 +1071,7 @@ btnToggleDone.addEventListener("click", toggleDoneInCalendar);
 accountSheetClose.addEventListener("click", closeAccountSheet);
 accountSheetBackdrop.addEventListener("click", closeAccountSheet);
 btnLogout.addEventListener("click", handleLogout);
-viewingBanner.addEventListener("click", () => switchViewedUser(null));
+pushSwitch.addEventListener("click", togglePush);
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
@@ -1037,6 +1085,11 @@ document.addEventListener("keydown", (event) => {
     await loadSession();
     await loadReminders();
     showCalendar();
+    const asked = location.search;
+    if (asked) {
+      history.replaceState(null, "", "/");
+      await openFromAlert(`/${asked}`);
+    }
   } catch (err) {
     if (!(err instanceof LoginRequired)) {
       console.error(err);
@@ -1052,4 +1105,7 @@ window.addEventListener("unhandledrejection", (event) => {
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (typeof event.data?.open === "string") openFromAlert(event.data.open);
+  });
 }

@@ -4,7 +4,6 @@ import {
   clearSessionCookie,
   clientInfo,
   forgetToken,
-  listUsers,
   login,
   logout,
   readToken,
@@ -20,6 +19,7 @@ import {
   enableVoice,
   getReminder,
   listReminders,
+  push,
   rotateVoice,
   setReminderCompleted,
   updateReminder,
@@ -179,24 +179,56 @@ router.post(
 
 router.get(
   "/auth/me",
-  wrap(async (req, res) => {
-    const user = req.user!;
-    // Admins can browse other users' reminders, so they get the user list.
-    res.json({ user, users: user.isAdmin ? await listUsers() : [] });
-  })
+  (req: Request, res: Response) => {
+    res.json({ user: req.user! });
+  }
 );
+
+// ---------- iPhone notifications ----------
+
+// What the switch in the app shows. known: this very device gets them.
+const pushState = (userId: number, endpoint: unknown) => ({
+  key: push.publicKey(),
+  on: push.channel(userId) === "iphone" && push.knows(userId, endpoint),
+});
+
+router.post("/push/state", (req: Request, res: Response) => {
+  res.json(pushState(req.user!.id, req.body?.endpoint));
+});
+
+// On only once this device has really accepted a test.
+router.post("/push/on", wrap(async (req, res) => {
+  const user = req.user!.id;
+  const sub = req.body?.sub;
+  if (!push.add(user, sub)) {
+    res.status(400).json({ error: "invalid subscription" });
+    return;
+  }
+  const test = { title: "Kage", body: "Alerts will arrive on this iPhone.", tag: "channel", url: "/" };
+  if (!(await push.send(user, test, sub.endpoint))) {
+    push.forget(user, sub.endpoint);
+    res.status(502).json({ error: "not delivered" });
+    return;
+  }
+  push.setChannel(user, "iphone");
+  res.json(pushState(user, sub.endpoint));
+}));
+
+router.post("/push/off", (req: Request, res: Response) => {
+  push.setChannel(req.user!.id, "telegram");
+  res.json(pushState(req.user!.id, req.body?.endpoint));
+});
+
+// Signing out on a device: it must not keep getting this account's alerts.
+router.post("/push/forget", (req: Request, res: Response) => {
+  push.forget(req.user!.id, req.body?.endpoint);
+  res.status(204).send();
+});
 
 // ---------- reminders ----------
 
-function canTouch(user: User, reminderUserId: number | null): boolean {
-  return reminderUserId === user.id || user.isAdmin;
-}
-
 router.get("/reminders", (req: Request, res: Response) => {
-  const user = req.user!;
-  const requested = Number(req.query.userId);
-  const target = user.isAdmin && Number.isInteger(requested) && requested > 0 ? requested : user.id;
-  res.json(listReminders(target));
+  res.json(listReminders(req.user!.id));
 });
 
 router.post("/reminders", (req: Request, res: Response) => {
@@ -209,10 +241,10 @@ router.post("/reminders", (req: Request, res: Response) => {
 });
 
 // Every route below acts on one reminder: 404 unless it exists and the
-// caller owns it (or is an admin), so ids of other users' reminders leak nothing.
+// caller owns it, so ids of other users' reminders leak nothing.
 router.param("id", (req: Request, res: Response, next: NextFunction, value: string) => {
   const reminder = getReminder(Number(value));
-  if (!reminder || !canTouch(req.user!, reminder.userId)) {
+  if (!reminder || reminder.userId !== req.user!.id) {
     res.status(404).json({ error: "reminder not found" });
     return;
   }

@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 
 // Client for the shared accounts service, reached over a private Docker network.
-const ACCOUNTS_URL = process.env.ACCOUNTS_URL ?? "http://accounts:4600";
+const ACCOUNTS_URL = process.env.ACCOUNTS_URL ?? "";
 const SERVICE_TOKEN = process.env.ACCOUNTS_SERVICE_TOKEN ?? "";
 const APP_NAME = "kage";
 
@@ -85,11 +85,6 @@ export async function verify(token: string): Promise<User | null> {
 
 export function forgetToken(token: string): void {
   verifyCache.delete(token);
-}
-
-export async function listUsers(): Promise<User[]> {
-  const { data } = await call("GET", "/v1/users");
-  return data;
 }
 
 const userCache = new Map<number, { user: UserDetails | null; until: number }>();

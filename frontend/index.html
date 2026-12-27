@@ -44,7 +44,6 @@
   </form>
 </main>
 
-<div id="viewing-banner" class="viewing-banner hidden"></div>
 
 <main id="view-calendar" class="view">
   <header class="bar bar-with-action">
@@ -150,9 +149,9 @@
     <button id="account-sheet-close" class="btn-icon" aria-label="Cerrar">✕</button>
   </div>
   <div class="day-sheet-list">
-    <div id="account-users" class="hidden">
-      <div class="section-label">VER RECORDATORIOS DE</div>
-      <div id="account-users-list"></div>
+    <div class="k-switch-row">
+      <span><b id="push-label">AVISOS EN EL IPHONE</b><small id="push-sub">Comprobando</small></span>
+      <button id="push-switch" class="k-switch" type="button" role="switch" aria-checked="false" aria-labelledby="push-label" aria-describedby="push-sub" disabled></button>
     </div>
     <button id="btn-logout" class="btn-danger" type="button">CERRAR SESIÓN</button>
   </div>

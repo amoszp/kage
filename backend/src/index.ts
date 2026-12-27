@@ -44,6 +44,11 @@ app.get(["/", "/index.html"], (_req, res) => {
 });
 app.use(express.static(FRONTEND_DIR));
 
+if (!process.env.ACCOUNTS_URL) {
+  console.error("[kage] set ACCOUNTS_URL in backend/.env");
+  process.exit(1);
+}
+
 app.listen(PORT, () => {
   console.log(`[kage] listening on port ${PORT}`);
   startScheduler();

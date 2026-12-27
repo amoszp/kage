@@ -1,6 +1,7 @@
 import { AccountsUnavailable, getUserDetails } from "./auth";
-import { addAlert, getReminder, listDueAlerts, markAlertSent, setReminderCompleted } from "./db";
-import { answerCallback, editTelegramMessage, sendTelegramMessage, startTelegramPolling, type CallbackQuery } from "./telegram";
+import { addAlert, getReminder, listDueAlerts, listUserIds, markAlertSent, push, setReminderCompleted } from "./db";
+import { asNotice, channelCommand, runChannelCommand } from "./push";
+import { answerCallback, editTelegramMessage, sendTelegramMessage, startTelegramPolling, type CallbackQuery, type TextMessage } from "./telegram";
 
 const LEGACY_OWNER = (process.env.LEGACY_OWNER_USERNAME ?? "").trim().toLowerCase();
 const DEFAULT_CHAT_ID = process.env.TELEGRAM_CHAT_ID || null;
@@ -62,6 +63,31 @@ export async function handleTap(q: CallbackQuery): Promise<void> {
   return answerCallback(q.id, `Tomorrow at ${hhmm(fireAt)}`);
 }
 
+export const COMMANDS = [
+  { command: "iphone", description: "Get alerts as iPhone notifications" },
+  { command: "telegram", description: "Get alerts here in Telegram" },
+];
+
+// /iphone and /telegram, only from a chat that already gets someone's alerts.
+export async function handleMessage(m: TextMessage): Promise<void> {
+  const wanted = channelCommand(m.text);
+  if (!wanted) return;
+  const chat = String(m.chat.id);
+  for (const userId of listUserIds()) {
+    if ((await chatFor(userId)) !== chat) continue;
+    return sendTelegramMessage(await runChannelCommand(push, userId, wanted, "Kage"), chat);
+  }
+}
+
+// To the iPhone when that is the user's choice. Telegram otherwise, and also
+// when no device took it: an alert is never lost to a notification that failed.
+async function sentToIphone(userId: number | null, reminderId: number, message: string): Promise<boolean> {
+  if (userId === null || push.channel(userId) !== "iphone") return false;
+  const user = await getUserDetails(userId);
+  if (!user || user.disabled) return false;
+  return push.send(userId, { ...asNotice(message), tag: `r${reminderId}`, url: `/?r=${reminderId}` });
+}
+
 export function startScheduler(): void {
   const intervalSeconds = Number(process.env.SCHEDULER_INTERVAL_SECONDS ?? 30);
 
@@ -81,16 +107,21 @@ export function startScheduler(): void {
   }, intervalSeconds * 1000);
 
   console.log(`[scheduler] checking for due alerts every ${intervalSeconds}s`);
-  startTelegramPolling((q) => handleTap(q));
+  startTelegramPolling(handleTap, handleMessage, COMMANDS);
 }
 
-async function runRound(): Promise<void> {
+export async function runRound(): Promise<void> {
   const now = new Date().toISOString();
   const due = listDueAlerts(now);
 
   for (const alert of due) {
+    const message = buildMessage(alert.reminderTitle, alert.reminderDate, alert.reminderTime);
     let chatId: string | null;
     try {
+      if (await sentToIphone(alert.reminderUserId, alert.reminderId, message)) {
+        markAlertSent(alert.id, new Date().toISOString());
+        continue;
+      }
       chatId = await chatFor(alert.reminderUserId);
     } catch (err) {
       // Leave the alert unsent; the next round tries again.
@@ -100,7 +131,6 @@ async function runRound(): Promise<void> {
       }
       throw err;
     }
-    const message = buildMessage(alert.reminderTitle, alert.reminderDate, alert.reminderTime);
     if (chatId) await sendTelegramMessage(message, chatId, BUTTONS(alert.reminderId));
     else console.warn(`[scheduler] no Telegram chat for user ${alert.reminderUserId}, alert ${alert.id} skipped`);
     markAlertSent(alert.id, new Date().toISOString());

@@ -1,4 +1,4 @@
-const CACHE_NAME = "kage-shell-v13";
+const CACHE_NAME = "kage-shell-v14";
 const SHELL_FILES = ["/", "/styles.css", "/app.js", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -35,5 +35,39 @@ self.addEventListener("fetch", (event) => {
         return response;
       })
       .catch(() => caches.match(event.request, { ignoreSearch: true }))
+  );
+});
+
+// ---------- alerts from the server ----------
+
+// Every push must show something, or iOS takes the permission away.
+self.addEventListener("push", (event) => {
+  let n = {};
+  try {
+    n = event.data.json() || {};
+  } catch {
+    /* the general text below */
+  }
+  event.waitUntil(
+    self.registration.showNotification(n.title || "Kage", {
+      body: n.body || "",
+      tag: n.tag || "alert",
+      renotify: true,
+      icon: "/icons/icon-192.png",
+      data: { url: typeof n.url === "string" && /^\/(?!\/)/.test(n.url) ? n.url : "/" },
+    })
+  );
+});
+
+// A tap opens that reminder, in the app that is already open if there is one.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async ([open]) => {
+      if (!open) return self.clients.openWindow(url);
+      await open.focus();
+      open.postMessage({ open: url });
+    })
   );
 });

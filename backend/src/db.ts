@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomBytes } from "node:crypto";
+import { createPush } from "./push";
 import type { AlertInput, AlertRecord, ReminderInput, ReminderRecord } from "./types";
 
 const VOICE_TOKEN_RE = /^[a-f0-9]{48}$/;
@@ -45,6 +46,15 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 `);
+
+// iPhone notifications: devices, this server's key and each user's choice.
+export const push = createPush(db);
+
+/** Everyone who could send a command: has reminders or a device. */
+export function listUserIds(): number[] {
+  const rows = db.prepare("SELECT user_id FROM reminders WHERE user_id IS NOT NULL UNION SELECT user_id FROM push_devices").all();
+  return (rows as { user_id: number }[]).map((r) => r.user_id);
+}
 
 // ---------- Siri voice token ----------
 // A dedicated, revocable token for the GET /siri/say and /siri/answer shortcuts,

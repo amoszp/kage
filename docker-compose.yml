@@ -4,7 +4,7 @@ services:
     container_name: kage
     restart: unless-stopped
     ports:
-      - "1106:4477"
+      - "${KAGE_PORT:?set KAGE_PORT in .env}:4477"
     env_file:
       - ./backend/.env
     volumes:

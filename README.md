@@ -5,14 +5,14 @@
 <h1 align="center">Kage</h1>
 
 <p align="center">
-  Recordatorios puntuales con formulario estructurado y entrega por Telegram.
+  Recordatorios puntuales con formulario estructurado y avisos en el iPhone o por Telegram.
 </p>
 
 ## Qué hace
 
 - Crea un recordatorio con fecha, hora y una o varias alertas.
-- Cuentas de usuario: cada persona crea su cuenta desde la app (funciona al instante), entra con su usuario y contraseña y solo ve sus recordatorios. Un administrador puede ver los de cualquier usuario y bloquear cuentas.
-- A la hora de cada alerta, un bot de Telegram envía el aviso al chat del dueño del recordatorio.
+- Cuentas de usuario: cada persona crea su cuenta desde la app (funciona al instante), entra con su usuario y contraseña y solo ve sus recordatorios. Un administrador puede bloquear cuentas, pero no ver los recordatorios de otros.
+- A la hora de cada alerta, el aviso llega como notificación del iPhone o por un bot de Telegram, según elija cada usuario. Si la notificación no se puede entregar, llega por Telegram.
 - Vista de calendario mensual y lista de próximos / pasados, con archivado.
 - Marca un recordatorio como hecho: pasa a pasados aunque su fecha no haya llegado y deja de enviar alertas. Se puede reabrir; las alertas que vencieron mientras estaba hecho se omiten.
 - PWA instalable: se añade a la pantalla de inicio y se abre como una app nativa.
@@ -36,6 +36,12 @@ Kage no guarda contraseñas: usa un servicio de cuentas aparte (proyecto `accoun
 - Los usuarios se crean desde la línea de comandos del servicio de cuentas. Para recibir avisos, cada usuario abre el bot de Telegram, pulsa Start y se guarda su chat: `node dist/cli.js user telegram <usuario> <chat id>`.
 - `LEGACY_OWNER_USERNAME`: los recordatorios creados antes de las cuentas pasan a este usuario en su primer inicio de sesión (solo si es administrador, para que nadie pueda quedárselos registrando ese nombre). `TELEGRAM_CHAT_ID` sigue siendo su chat si no tiene uno propio.
 
+### Avisos en el iPhone
+
+- Hace falta iOS 16.4 o posterior y abrir la app desde su icono en la pantalla de inicio. Se activan con el interruptor de la hoja de sesión.
+- Desde el chat del bot, `/iphone` y `/telegram` cambian dónde llegan los avisos.
+- La clave del servidor se crea sola la primera vez y se guarda en la base de datos. `PUSH_CONTACT` (opcional) es el contacto que se da a los servicios de notificaciones.
+
 ### API
 
 Todas las rutas de `/api/reminders` piden sesión: la cookie que pone el login o una clave de API del servicio de cuentas en `Authorization: Bearer <clave>` (para atajos y scripts).
@@ -45,8 +51,8 @@ Todas las rutas de `/api/reminders` piden sesión: la cookie que pone el login o
 | `POST` | `/api/auth/signup` | `{ username, password, displayName }`, crea la cuenta y pone la cookie de sesión |
 | `POST` | `/api/auth/login` | `{ username, password }`, pone la cookie de sesión |
 | `POST` | `/api/auth/logout` | cierra la sesión |
-| `GET` | `/api/auth/me` | usuario actual (y lista de usuarios si es admin) |
-| `GET` | `/api/reminders` | tus recordatorios (`?userId=` para un admin) |
+| `GET` | `/api/auth/me` | usuario actual |
+| `GET` | `/api/reminders` | tus recordatorios |
 | `POST` | `/api/reminders` | crea uno `{ title, date, time, alerts[] }` |
 | `PUT` / `DELETE` | `/api/reminders/:id` | edita / borra |
 | `POST` | `/api/reminders/:id/complete` · `/reopen` | marca hecho / reabre |
@@ -87,11 +93,12 @@ Cada push a `main` construye la imagen con GitHub Actions y la publica en GitHub
 
 ```
 cp backend/.env.example backend/.env   # rellenar Telegram y las variables de cuentas
+echo "KAGE_PORT=<puerto>" > .env      # puerto del servidor en el que se abre la app
 docker compose pull
 docker compose up -d
 ```
 
-- La app queda en el puerto `1106` (cambia la parte izquierda de `ports` para usar otro).
+- La app queda en el puerto indicado en `KAGE_PORT`.
 - `./data` se monta como volumen para que la base de datos SQLite sobreviva a reinicios y actualizaciones.
 - El contenedor se une a la red externa `accounts` (la crea el servicio de cuentas), así que ese servicio debe estar desplegado antes.
 - Con un actualizador automático de contenedores como Watchtower, cada imagen nueva se despliega sola.
