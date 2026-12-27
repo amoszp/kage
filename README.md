@@ -15,6 +15,7 @@
 - A la hora de cada alerta, el aviso llega como notificación del iPhone o por un bot de Telegram, según elija cada usuario. Si la notificación no se puede entregar, llega por Telegram.
 - Vista de calendario mensual y lista de próximos / pasados, con archivado.
 - Marca un recordatorio como hecho: pasa a pasados aunque su fecha no haya llegado y deja de enviar alertas. Se puede reabrir; las alertas que vencieron mientras estaba hecho se omiten.
+- Apariencia clara, oscura o automática (la del teléfono).
 - PWA instalable: se añade a la pantalla de inicio y se abre como una app nativa.
 
 ## Desarrollo local

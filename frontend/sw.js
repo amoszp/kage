@@ -1,5 +1,5 @@
-const CACHE_NAME = "kage-shell-v14";
-const SHELL_FILES = ["/", "/styles.css", "/app.js", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
+const CACHE_NAME = "kage-shell-v15";
+const SHELL_FILES = ["/", "/styles.css", "/app.js", "/theme.js", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

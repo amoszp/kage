@@ -979,7 +979,22 @@ async function openFromAlert(url) {
   if (reminder) openForm(reminder);
 }
 
-// ---------- account sheet (alerts, logout) ----------
+// ---------- light or dark (theme.js) ----------
+
+const themeButtons = document.querySelectorAll("[data-theme-choice]");
+
+function showTheme() {
+  for (const b of themeButtons) b.setAttribute("aria-pressed", String(b.dataset.themeChoice === window.kageTheme.get()));
+}
+for (const b of themeButtons) {
+  b.addEventListener("click", () => {
+    window.kageTheme.set(b.dataset.themeChoice);
+    showTheme();
+  });
+}
+showTheme();
+
+// ---------- account sheet (appearance, alerts, logout) ----------
 
 function openAccountSheet() {
   accountSheetTitle.textContent = `SESIÓN: ${currentUser.displayName}`.toUpperCase();

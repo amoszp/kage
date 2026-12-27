@@ -10,6 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="styles.css">
+<script src="theme.js"></script>
 </head>
 <body>
 
@@ -149,6 +150,12 @@
     <button id="account-sheet-close" class="btn-icon" aria-label="Cerrar">✕</button>
   </div>
   <div class="day-sheet-list">
+    <span id="theme-label" class="field-label">APARIENCIA</span>
+    <div id="theme-choice" class="k-choice" role="group" aria-labelledby="theme-label">
+      <button type="button" data-theme-choice="auto">AUTOMÁTICA</button>
+      <button type="button" data-theme-choice="light">CLARA</button>
+      <button type="button" data-theme-choice="dark">OSCURA</button>
+    </div>
     <div class="k-switch-row">
       <span><b id="push-label">AVISOS EN EL IPHONE</b><small id="push-sub">Comprobando</small></span>
       <button id="push-switch" class="k-switch" type="button" role="switch" aria-checked="false" aria-labelledby="push-label" aria-describedby="push-sub" disabled></button>

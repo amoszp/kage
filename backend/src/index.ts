@@ -32,7 +32,7 @@ app.use("/api", router);
 // contents (app.js?v=<hash>): a new build is a new address, picked up at once.
 function versionedIndex(): string {
   let html = readFileSync(join(FRONTEND_DIR, "index.html"), "utf8");
-  for (const name of ["styles.css", "app.js"]) {
+  for (const name of ["styles.css", "theme.js", "app.js"]) {
     const v = createHash("sha256").update(readFileSync(join(FRONTEND_DIR, name))).digest("hex").slice(0, 12);
     html = html.replace(`"${name}"`, `"${name}?v=${v}"`);
   }
